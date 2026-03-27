@@ -63,7 +63,7 @@ Users override by setting `policyPath` to their own YAML file.
 
 ### 3. Spawn Wrapping
 
-**Location:** `terminal-registry.ts`, in `TerminalRegistry.create()` — between the existing `buildSpawnSpec()` call and `pty.spawn()`. The wrapping logic lives in `server/agentsh/wrap.ts` and is called as an async step. `buildSpawnSpec()` itself remains synchronous and unchanged.
+**Location:** `terminal-registry.ts`, in `TerminalRegistry.create()` — between the existing `buildSpawnSpec()` call and `pty.spawn()`. The wrapping logic lives in `server/agentsh/wrap.ts` and is called synchronously. Both `buildSpawnSpec()` and `create()` remain synchronous — no async migration needed.
 
 **Trigger:** When all of these are true:
 - Mode is a coding CLI (not `'shell'`)
@@ -73,9 +73,9 @@ Users override by setting `policyPath` to their own YAML file.
 **Process:**
 
 1. `buildSpawnSpec()` resolves the coding CLI command normally (unchanged)
-2. `TerminalRegistry.create()` calls `wrapWithAgentsh(spawnSpec, cwd, settings)` (async)
+2. `TerminalRegistry.create()` calls `wrapWithAgentsh(spawnSpec, cwd, settings)` (synchronous)
 3. Inside `wrapWithAgentsh()`:
-   a. Create agentsh session via `child_process.execFile`:
+   a. Create agentsh session via `child_process.execFileSync` (synchronous — this is a short-lived local command, typically <100ms):
       ```
       agentsh session create --workspace <cwd> --json
       ```
@@ -83,12 +83,17 @@ Users override by setting `policyPath` to their own YAML file.
    c. Transform the spawn spec:
       - **Before:** `{ file: "claude", args: ["--resume", "abc", ...] }`
       - **After:** `{ file: "agentsh", args: ["exec", "--root", cwd, sessionId, "--", "claude", "--resume", "abc", ...] }`
-   d. If `policyPath` is configured, insert `["--policy", policyPath]` before the session ID
+   d. If `policyPath` is configured, insert `["--policy", policyPath]` before the session ID:
+      - **Example:** `{ file: "agentsh", args: ["exec", "--root", cwd, "--policy", "/path/to/policy.yaml", sessionId, "--", "claude", ...] }`
 4. Return transformed spec (or original spec on failure)
 5. `pty.spawn()` uses the (possibly wrapped) spec
 6. Store session ID in `TerminalRecord.agentshSessionId` (new field on `TerminalRecord`)
 
+**Why synchronous:** `TerminalRegistry.create()` is synchronous today, and making it async would cascade changes through `ws-handler.ts` and dozens of test call sites. `agentsh session create` is a short-lived local command that completes in <100ms, so `execFileSync` with a 5-second timeout is appropriate.
+
 **Note on `--pty` flag:** Since node-pty already allocates a PTY, the `--pty` flag is omitted from `agentsh exec` args to avoid double-PTY allocation. Verify during implementation that agentsh handles inherited PTY correctly without the flag.
+
+**CLI contract verification:** The `agentsh exec` command-line format above is based on current agentsh docs. During implementation, verify the actual CLI contract matches by running `agentsh exec --help` on a test system.
 
 **Error handling:**
 - `agentsh session create` failure: log warning, return original unwrapped spec (graceful degradation)
