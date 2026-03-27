@@ -3,7 +3,7 @@ import type { AgentshStatus } from './detect.js'
 
 export interface AgentshRouterDeps {
   getStatus: () => AgentshStatus
-  redetect: () => AgentshStatus
+  redetect: () => AgentshStatus | Promise<AgentshStatus>
 }
 
 export function createAgentshRouter(deps: AgentshRouterDeps): Router {
@@ -14,8 +14,8 @@ export function createAgentshRouter(deps: AgentshRouterDeps): Router {
     res.json(getStatus())
   })
 
-  router.post('/detect', (_req, res) => {
-    const status = redetect()
+  router.post('/detect', async (_req, res) => {
+    const status = await redetect()
     res.json(status)
   })
 

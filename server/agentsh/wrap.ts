@@ -15,6 +15,7 @@ export interface SpawnSpec {
 
 export interface AgentshSettings {
   enabled: boolean
+  binaryPath?: string
   policyPath?: string
 }
 
@@ -24,14 +25,14 @@ export interface WrapResult {
   sessionId?: string
 }
 
-function createSession(cwd: string, policyPath?: string): string | null {
+function createSession(agentshCmd: string, cwd: string, policyPath?: string): string | null {
   try {
     const args = ['session', 'create', '--workspace', cwd]
     if (policyPath) {
       args.push('--policy', policyPath)
     }
     // In tests mocks may return Buffer; coerce to string defensively
-    const output = String(execFileSync('agentsh', args, {
+    const output = String(execFileSync(agentshCmd, args, {
       timeout: SESSION_CREATE_TIMEOUT_MS,
       encoding: 'utf-8',
     })).trim()
@@ -53,8 +54,9 @@ export function wrapWithAgentsh(spec: SpawnSpec, settings: AgentshSettings): Wra
     return { spec, wrapped: false }
   }
 
+  const agentshCmd = settings.binaryPath || 'agentsh'
   const cwd = spec.cwd || process.cwd()
-  const sessionId = createSession(cwd, settings.policyPath)
+  const sessionId = createSession(agentshCmd, cwd, settings.policyPath)
   if (!sessionId) {
     return { spec, wrapped: false }
   }
@@ -70,7 +72,7 @@ export function wrapWithAgentsh(spec: SpawnSpec, settings: AgentshSettings): Wra
 
   return {
     spec: {
-      file: 'agentsh',
+      file: agentshCmd,
       args: wrappedArgs,
       cwd: spec.cwd,
       env: spec.env,

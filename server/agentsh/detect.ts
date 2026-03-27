@@ -49,23 +49,42 @@ function parseDetectOutput(output: string): Pick<AgentshStatus, 'platform' | 'pr
   return { platform, protectionScore, capabilities: Object.keys(capabilities).length > 0 ? capabilities : null }
 }
 
-export function detectAgentsh(): AgentshStatus {
-  const whichResult = tryExec('which', ['agentsh'])
-  if (!whichResult) {
-    return {
-      available: false,
-      platform: null,
-      protectionScore: null,
-      capabilities: null,
-      version: null,
-      error: 'agentsh not found on PATH',
+export function detectAgentsh(binaryPath?: string): AgentshStatus {
+  // If a custom path is provided, use it directly; otherwise check PATH
+  let agentshCmd: string
+  if (binaryPath) {
+    // Verify the custom path exists and is executable
+    const versionCheck = tryExec(binaryPath, ['--version'])
+    if (!versionCheck) {
+      return {
+        available: false,
+        platform: null,
+        protectionScore: null,
+        capabilities: null,
+        version: null,
+        error: `agentsh not found at ${binaryPath}`,
+      }
     }
+    agentshCmd = binaryPath
+  } else {
+    const whichResult = tryExec('which', ['agentsh'])
+    if (!whichResult) {
+      return {
+        available: false,
+        platform: null,
+        protectionScore: null,
+        capabilities: null,
+        version: null,
+        error: 'agentsh not found on PATH',
+      }
+    }
+    agentshCmd = 'agentsh'
   }
 
-  const versionOutput = tryExec('agentsh', ['--version'])
+  const versionOutput = tryExec(agentshCmd, ['--version'])
   const version = versionOutput ? parseVersion(versionOutput) : null
 
-  const detectOutput = tryExec('agentsh', ['detect'])
+  const detectOutput = tryExec(agentshCmd, ['detect'])
   if (!detectOutput) {
     return {
       available: true,
@@ -79,7 +98,7 @@ export function detectAgentsh(): AgentshStatus {
 
   const { platform, protectionScore, capabilities } = parseDetectOutput(detectOutput)
 
-  log.info({ version, platform, protectionScore }, 'agentsh detected')
+  log.info({ version, platform, protectionScore, binaryPath: binaryPath || 'PATH' }, 'agentsh detected')
 
   return {
     available: true,

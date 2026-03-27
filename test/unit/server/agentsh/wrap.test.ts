@@ -76,4 +76,19 @@ describe('wrapWithAgentsh', () => {
     expect(result.spec.cwd).toBe(baseSpec.cwd)
     expect(result.spec.env).toBe(baseSpec.env)
   })
+
+  it('uses custom binaryPath for session create and exec', () => {
+    mockExecFileSync.mockReturnValue(
+      Buffer.from('{"id":"session-custom"}\n') as any,
+    )
+    const settings: AgentshSettings = { enabled: true, binaryPath: '/opt/agentsh/bin/agentsh' }
+    const result = wrapWithAgentsh(baseSpec, settings)
+    expect(result.wrapped).toBe(true)
+    expect(result.spec.file).toBe('/opt/agentsh/bin/agentsh')
+    expect(mockExecFileSync).toHaveBeenCalledWith(
+      '/opt/agentsh/bin/agentsh',
+      expect.arrayContaining(['session', 'create']),
+      expect.any(Object),
+    )
+  })
 })

@@ -144,6 +144,7 @@ export type ServerSettings = {
   }
   agentsh: {
     enabled: boolean
+    binaryPath?: string
     policyPath?: string
   }
 }
@@ -562,6 +563,7 @@ export function buildServerSettingsSchema(validCliProviders?: readonly string[])
     }).strict(),
     agentsh: z.object({
       enabled: z.boolean(),
+      binaryPath: z.string().optional(),
       policyPath: z.string().optional(),
     }).strict(),
   }).strict()
@@ -610,6 +612,7 @@ export function buildServerSettingsPatchSchema(validCliProviders?: readonly stri
     }).strict().optional(),
     agentsh: z.object({
       enabled: z.coerce.boolean().optional(),
+      binaryPath: z.string().nullable().optional(),
       policyPath: z.string().nullable().optional(),
     }).strict().optional(),
   }).strict()
@@ -665,6 +668,7 @@ export function createDefaultServerSettings(options: SettingsDefaultsOptions = {
     },
     agentsh: {
       enabled: false,
+      binaryPath: undefined,
       policyPath: undefined,
     },
   }
@@ -922,6 +926,11 @@ function sanitizeServerSettingsPatch(patch: ServerSettingsPatch): ServerSettings
     const agentsh: ServerSettingsPatch['agentsh'] = {}
     if (hasOwn(candidate.agentsh, 'enabled')) {
       agentsh.enabled = !!candidate.agentsh.enabled
+    }
+    if (hasOwn(candidate.agentsh, 'binaryPath')) {
+      agentsh.binaryPath = typeof candidate.agentsh.binaryPath === 'string'
+        ? candidate.agentsh.binaryPath
+        : undefined
     }
     if (hasOwn(candidate.agentsh, 'policyPath')) {
       agentsh.policyPath = typeof candidate.agentsh.policyPath === 'string'

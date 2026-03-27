@@ -17,11 +17,13 @@ export default function AgentshSettings({
 }: SettingsSectionProps) {
   const [status, setStatus] = useState<AgentshStatus | null>(null)
 
-  useEffect(() => {
+  const refetchStatus = () => {
     api.get<AgentshStatus>('/api/agentsh/status')
       .then(setStatus)
       .catch(() => setStatus({ available: false, platform: null, protectionScore: null, version: null, error: 'Failed to fetch status' }))
-  }, [])
+  }
+
+  useEffect(refetchStatus, [])
 
   const available = status?.available ?? false
   const enabled = settings.agentsh?.enabled ?? false
@@ -32,6 +34,25 @@ export default function AgentshSettings({
       title="Sandboxing"
       description="Security sandboxing for coding agents using agentsh"
     >
+      <SettingsRow
+        label="agentsh binary path"
+        description="Leave empty to use agentsh from PATH"
+      >
+        <input
+          type="text"
+          className="h-8 w-full max-w-xs px-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-ring"
+          placeholder="agentsh (from PATH)"
+          value={settings.agentsh?.binaryPath ?? ''}
+          onChange={(e) => {
+            const value = e.target.value.trim()
+            applyServerSetting({
+              agentsh: { binaryPath: value || undefined },
+            })
+          }}
+          aria-label="Path to agentsh binary"
+        />
+      </SettingsRow>
+
       <SettingsRow
         label="Enable agentsh"
         description={

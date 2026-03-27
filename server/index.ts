@@ -182,7 +182,7 @@ async function main() {
   AI_CONFIG.applySettingsKey(settings.ai?.geminiApiKey)
   const registry = new TerminalRegistry(settings)
   // --- agentsh detection ---
-  let agentshStatus: AgentshStatus = detectAgentsh()
+  let agentshStatus: AgentshStatus = detectAgentsh(settings.agentsh?.binaryPath)
   logger.info({ agentshAvailable: agentshStatus.available, agentshVersion: agentshStatus.version }, 'agentsh detection complete')
   registry.agentshStatus = agentshStatus
   const terminalMetadata = new TerminalMetadataService()
@@ -501,8 +501,9 @@ async function main() {
   // --- API: agentsh ---
   app.use('/api/agentsh', createAgentshRouter({
     getStatus: () => agentshStatus,
-    redetect: () => {
-      agentshStatus = detectAgentsh()
+    redetect: async () => {
+      const currentSettings = await configStore.getSettings()
+      agentshStatus = detectAgentsh(currentSettings.agentsh?.binaryPath)
       registry.agentshStatus = agentshStatus
       return agentshStatus
     },

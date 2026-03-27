@@ -78,4 +78,28 @@ describe('detectAgentsh', () => {
     expect(status.available).toBe(false)
     expect(status.error).toBeDefined()
   })
+
+  it('uses custom binaryPath when provided', () => {
+    mockExecFileSync.mockImplementation((cmd: string, args?: readonly string[]) => {
+      if (cmd === '/opt/agentsh/bin/agentsh' && args?.includes('--version')) {
+        return Buffer.from('agentsh version 1.0.0\n')
+      }
+      if (cmd === '/opt/agentsh/bin/agentsh' && args?.includes('detect')) {
+        return Buffer.from('Platform: linux\nSecurity Mode: full\nProtection Score: 100%\n')
+      }
+      throw new Error('unexpected call')
+    })
+    const status = detectAgentsh('/opt/agentsh/bin/agentsh')
+    expect(status.available).toBe(true)
+    expect(status.version).toBe('1.0.0')
+  })
+
+  it('returns error when custom binaryPath does not exist', () => {
+    mockExecFileSync.mockImplementation(() => {
+      throw new Error('ENOENT')
+    })
+    const status = detectAgentsh('/nonexistent/agentsh')
+    expect(status.available).toBe(false)
+    expect(status.error).toMatch(/not found at \/nonexistent\/agentsh/)
+  })
 })
