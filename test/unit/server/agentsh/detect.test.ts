@@ -51,7 +51,7 @@ describe('detectAgentsh', () => {
     expect(status.capabilities?.seccomp).toBe(true)
   })
 
-  it('returns available:false on non-Linux platform', () => {
+  it('returns available:true with zero protection on non-Linux platform', () => {
     mockExecFileSync.mockImplementation((cmd: string, args?: readonly string[]) => {
       if (args?.[0] === 'agentsh') return Buffer.from('/usr/bin/agentsh\n')
       if (args?.includes('--version') || (cmd === 'agentsh' && args?.includes('--version'))) {
