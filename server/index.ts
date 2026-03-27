@@ -67,6 +67,7 @@ import { createAgentTimelineRouter } from './agent-timeline/router.js'
 import { createTerminalViewService } from './terminal-view/service.js'
 import { resolveStartupBanner } from './startup-banner.js'
 import { shouldPromoteSessionTitle } from './session-title-sync.js'
+import { detectAgentsh, createAgentshRouter, type AgentshStatus } from './agentsh/index.js'
 
 function compileArgTemplate(
   template: string[] | undefined,
@@ -180,6 +181,11 @@ async function main() {
   const settings = migrateSettingsSortMode(await configStore.getSettings())
   AI_CONFIG.applySettingsKey(settings.ai?.geminiApiKey)
   const registry = new TerminalRegistry(settings)
+  // --- agentsh detection ---
+  let agentshStatus: AgentshStatus = detectAgentsh()
+  logger.info({ agentshAvailable: agentshStatus.available, agentshVersion: agentshStatus.version }, 'agentsh detection complete')
+  // @ts-expect-error agentshStatus field added in Task 7
+  registry.agentshStatus = agentshStatus
   const terminalMetadata = new TerminalMetadataService()
   const layoutStore = new LayoutStore()
   const codexActivity = wireCodexActivityTracker({ registry, codingCliIndexer })
@@ -492,6 +498,17 @@ async function main() {
   // --- API: port forwarding (for browser pane remote access) ---
   const portForwardManager = new PortForwardManager()
   app.use('/api/proxy', createProxyRouter({ portForwardManager }))
+
+  // --- API: agentsh ---
+  app.use('/api/agentsh', createAgentshRouter({
+    getStatus: () => agentshStatus,
+    redetect: () => {
+      agentshStatus = detectAgentsh()
+      // @ts-expect-error agentshStatus field added in Task 7
+      registry.agentshStatus = agentshStatus
+      return agentshStatus
+    },
+  }))
 
   // --- Static client in production ---
   const distRoot = path.resolve(__dirname, '..')
