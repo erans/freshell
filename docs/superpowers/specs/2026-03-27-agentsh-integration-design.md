@@ -34,9 +34,10 @@ interface AgentshStatus {
 
 **Detection logic:**
 1. Check if `agentsh` binary exists on PATH (via `which agentsh`)
-2. If found, run `agentsh detect --json` and parse output
-3. If not found or platform is not Linux, set `available: false` with descriptive `error`
-4. Result cached in a singleton; re-detection available via API
+2. If found, run `agentsh --version` to get version string and confirm it's functional
+3. Run `agentsh detect` and parse the text output (capabilities table format, as documented). If `agentsh detect` supports `--json` output, prefer that; otherwise parse the text table. Verify the actual output format during implementation.
+4. If not found or platform is not Linux, set `available: false` with descriptive `error`
+5. Result cached in a singleton; re-detection available via API
 
 ### 2. Settings & Configuration
 
@@ -77,17 +78,19 @@ Users override by setting `policyPath` to their own YAML file.
 3. Inside `wrapWithAgentsh()`:
    a. Create agentsh session via `child_process.execFileSync` (synchronous — this is a short-lived local command, typically <100ms):
       ```
-      agentsh session create --workspace <cwd> --json
+      agentsh session create --workspace <cwd>
       ```
-   b. Parse session ID from JSON output
+      If `policyPath` is configured, add `--policy <policyPath>` to session create:
+      ```
+      agentsh session create --workspace <cwd> --policy <policyPath>
+      ```
+   b. Parse session ID from output (verify whether output is JSON by default or requires `--json` flag during implementation)
    c. Transform the spawn spec:
       - **Before:** `{ file: "claude", args: ["--resume", "abc", ...] }`
       - **After:** `{ file: "agentsh", args: ["exec", "--root", cwd, sessionId, "--", "claude", "--resume", "abc", ...] }`
-   d. If `policyPath` is configured, insert `["--policy", policyPath]` before the session ID:
-      - **Example:** `{ file: "agentsh", args: ["exec", "--root", cwd, "--policy", "/path/to/policy.yaml", sessionId, "--", "claude", ...] }`
 4. Return transformed spec (or original spec on failure)
 5. `pty.spawn()` uses the (possibly wrapped) spec
-6. Store session ID in `TerminalRecord.agentshSessionId` (new field on `TerminalRecord`)
+6. Store session ID in `TerminalRecord.agentshSessionId` (new field on `TerminalRecord`; stored for potential future use in audit/debugging but not read by current code)
 
 **Why synchronous:** `TerminalRegistry.create()` is synchronous today, and making it async would cascade changes through `ws-handler.ts` and dozens of test call sites. `agentsh session create` is a short-lived local command that completes in <100ms, so `execFileSync` with a 5-second timeout is appropriate.
 
