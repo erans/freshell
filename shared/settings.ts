@@ -142,6 +142,10 @@ export type ServerSettings = {
     host: NetworkHost
     configured: boolean
   }
+  agentsh: {
+    enabled: boolean
+    policyPath?: string
+  }
 }
 
 export type ServerSettingsPatch = DeepPartial<ServerSettings>
@@ -200,6 +204,7 @@ export type ResolvedSettings = {
   agentChat: ServerSettings['agentChat']
   extensions: ServerSettings['extensions']
   network: ServerSettings['network']
+  agentsh: ServerSettings['agentsh']
 }
 
 type SettingsDefaultsOptions = {
@@ -555,6 +560,10 @@ export function buildServerSettingsSchema(validCliProviders?: readonly string[])
       host: NetworkHostSchema,
       configured: z.boolean(),
     }).strict(),
+    agentsh: z.object({
+      enabled: z.boolean(),
+      policyPath: z.string().optional(),
+    }).strict(),
   }).strict()
 }
 
@@ -598,6 +607,10 @@ export function buildServerSettingsPatchSchema(validCliProviders?: readonly stri
     network: z.object({
       host: NetworkHostSchema.optional(),
       configured: z.coerce.boolean().optional(),
+    }).strict().optional(),
+    agentsh: z.object({
+      enabled: z.coerce.boolean().optional(),
+      policyPath: z.string().nullable().optional(),
     }).strict().optional(),
   }).strict()
 }
@@ -649,6 +662,10 @@ export function createDefaultServerSettings(options: SettingsDefaultsOptions = {
     network: {
       host: '127.0.0.1',
       configured: false,
+    },
+    agentsh: {
+      enabled: false,
+      policyPath: undefined,
     },
   }
 }
@@ -901,6 +918,21 @@ function sanitizeServerSettingsPatch(patch: ServerSettingsPatch): ServerSettings
     }
   }
 
+  if (isRecord(candidate.agentsh)) {
+    const agentsh: ServerSettingsPatch['agentsh'] = {}
+    if (hasOwn(candidate.agentsh, 'enabled')) {
+      agentsh.enabled = !!candidate.agentsh.enabled
+    }
+    if (hasOwn(candidate.agentsh, 'policyPath')) {
+      agentsh.policyPath = typeof candidate.agentsh.policyPath === 'string'
+        ? candidate.agentsh.policyPath
+        : undefined
+    }
+    if (Object.keys(agentsh).length > 0) {
+      sanitized.agentsh = agentsh
+    }
+  }
+
   return sanitized
 }
 
@@ -951,6 +983,7 @@ export function mergeServerSettings(base: ServerSettings, patch: ServerSettingsP
         : [...base.extensions.disabled],
     },
     network: mergeDefined(base.network, normalizedPatch.network),
+    agentsh: mergeDefined(base.agentsh, normalizedPatch.agentsh),
   }
 }
 
@@ -1051,6 +1084,7 @@ export function composeResolvedSettings(server: ServerSettings, local: LocalSett
       disabled: [...server.extensions.disabled],
     },
     network: { ...server.network },
+    agentsh: { ...server.agentsh },
   }
 }
 
