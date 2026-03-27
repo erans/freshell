@@ -63,7 +63,7 @@ Users override by setting `policyPath` to their own YAML file.
 
 ### 3. Spawn Wrapping
 
-**Location:** `terminal-registry.ts`, in `buildSpawnSpec()`
+**Location:** `terminal-registry.ts`, in `TerminalRegistry.create()` — between the existing `buildSpawnSpec()` call and `pty.spawn()`. The wrapping logic lives in `server/agentsh/wrap.ts` and is called as an async step. `buildSpawnSpec()` itself remains synchronous and unchanged.
 
 **Trigger:** When all of these are true:
 - Mode is a coding CLI (not `'shell'`)
@@ -72,20 +72,26 @@ Users override by setting `policyPath` to their own YAML file.
 
 **Process:**
 
-1. Resolve the coding CLI command normally (existing `resolveCodingCliCommand()`)
-2. Create an agentsh session:
-   ```
-   agentsh session create --workspace <cwd> --json
-   ```
-3. Parse session ID from JSON output
-4. Transform the spawn spec:
-   - **Before:** `{ file: "claude", args: ["--resume", "abc", ...] }`
-   - **After:** `{ file: "agentsh", args: ["exec", "--pty", "--root", cwd, sessionId, "--", "claude", "--resume", "abc", ...] }`
-5. If `policyPath` is configured, insert `["--policy", policyPath]` before the session ID
-6. Store session ID in `TerminalRecord` metadata
+1. `buildSpawnSpec()` resolves the coding CLI command normally (unchanged)
+2. `TerminalRegistry.create()` calls `wrapWithAgentsh(spawnSpec, cwd, settings)` (async)
+3. Inside `wrapWithAgentsh()`:
+   a. Create agentsh session via `child_process.execFile`:
+      ```
+      agentsh session create --workspace <cwd> --json
+      ```
+   b. Parse session ID from JSON output
+   c. Transform the spawn spec:
+      - **Before:** `{ file: "claude", args: ["--resume", "abc", ...] }`
+      - **After:** `{ file: "agentsh", args: ["exec", "--root", cwd, sessionId, "--", "claude", "--resume", "abc", ...] }`
+   d. If `policyPath` is configured, insert `["--policy", policyPath]` before the session ID
+4. Return transformed spec (or original spec on failure)
+5. `pty.spawn()` uses the (possibly wrapped) spec
+6. Store session ID in `TerminalRecord.agentshSessionId` (new field on `TerminalRecord`)
+
+**Note on `--pty` flag:** Since node-pty already allocates a PTY, the `--pty` flag is omitted from `agentsh exec` args to avoid double-PTY allocation. Verify during implementation that agentsh handles inherited PTY correctly without the flag.
 
 **Error handling:**
-- `agentsh session create` failure: log warning, spawn without wrapping (graceful degradation)
+- `agentsh session create` failure: log warning, return original unwrapped spec (graceful degradation)
 - `agentsh exec` runtime failure: terminal displays agentsh error output directly to the user
 
 **Environment variables:** Existing `FRESHELL_*` vars pass through. agentsh adds `AGENTSH_SESSION_ID` and `AGENTSH_IN_SESSION=1`.
@@ -141,10 +147,11 @@ src/components/settings/
 
 Modified files:
 ```
-shared/settings.ts           # Add agentsh settings schema
-server/terminal-registry.ts  # Call wrap logic in buildSpawnSpec()
+shared/settings.ts           # Add agentsh to ServerSettings type, schema builders,
+                             # defaults, patch schema, sanitize, and compose functions
+server/terminal-registry.ts  # Call wrapWithAgentsh() in create(), add agentshSessionId
+                             # field to TerminalRecord
 server/index.ts              # Mount /api/agentsh routes, run detection at startup
-server/settings-router.ts    # No changes (generic PATCH handles it)
 ```
 
 ## Testing
