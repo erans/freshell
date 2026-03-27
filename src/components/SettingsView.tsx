@@ -25,6 +25,7 @@ import WorkspaceSettings from '@/components/settings/WorkspaceSettings'
 import SafetySettings from '@/components/settings/SafetySettings'
 import AdvancedSettings from '@/components/settings/AdvancedSettings'
 import AISettings from '@/components/settings/AISettings'
+import AgentshSettings from '@/components/settings/AgentshSettings'
 
 const SERVER_TEXT_SETTINGS_DEBOUNCE_MS = 500
 
@@ -33,6 +34,7 @@ const sections = [
   { id: 'workspace', label: 'Workspace' },
   { id: 'ai', label: 'AI' },
   { id: 'safety', label: 'Safety' },
+  { id: 'sandboxing', label: 'Sandboxing' },
   { id: 'advanced', label: 'Advanced' },
 ] as const
 
@@ -162,6 +164,7 @@ export default function SettingsView({ onNavigate, onFirewallTerminal, onSharePa
                 onSharePanel={onSharePanel}
               />
             )}
+            {activeSection === 'sandboxing' && <AgentshSettings {...sectionProps} />}
             {activeSection === 'advanced' && <AdvancedSettings {...sectionProps} />}
           </div>
 
