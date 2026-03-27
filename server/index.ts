@@ -184,7 +184,6 @@ async function main() {
   // --- agentsh detection ---
   let agentshStatus: AgentshStatus = detectAgentsh()
   logger.info({ agentshAvailable: agentshStatus.available, agentshVersion: agentshStatus.version }, 'agentsh detection complete')
-  // @ts-expect-error agentshStatus field added in Task 7
   registry.agentshStatus = agentshStatus
   const terminalMetadata = new TerminalMetadataService()
   const layoutStore = new LayoutStore()
@@ -504,7 +503,6 @@ async function main() {
     getStatus: () => agentshStatus,
     redetect: () => {
       agentshStatus = detectAgentsh()
-      // @ts-expect-error agentshStatus field added in Task 7
       registry.agentshStatus = agentshStatus
       return agentshStatus
     },

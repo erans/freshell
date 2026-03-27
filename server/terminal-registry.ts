@@ -23,6 +23,8 @@ import type {
 } from './terminal-stream/registry-events.js'
 import { getOpencodeEnvOverrides, resolveOpencodeLaunchModel } from './opencode-launch.js'
 import { generateMcpInjection, cleanupMcpConfig } from './mcp/config-writer.js'
+import { wrapWithAgentsh } from './agentsh/wrap.js'
+import type { AgentshStatus } from './agentsh/detect.js'
 
 const MAX_WS_BUFFERED_AMOUNT = Number(process.env.MAX_WS_BUFFERED_AMOUNT || 2 * 1024 * 1024)
 const DEFAULT_MAX_SCROLLBACK_CHARS = Number(process.env.MAX_SCROLLBACK_CHARS || 64 * 1024)
@@ -303,6 +305,8 @@ export type TerminalRecord = {
 
   buffer: ChunkRingBuffer
   pty: pty.IPty
+  /** agentsh session ID when sandboxing is active; stored for audit/debug. */
+  agentshSessionId?: string
   perf?: {
     outBytes: number
     outChunks: number
@@ -857,6 +861,7 @@ export class TerminalRegistry extends EventEmitter {
   private maxExitedTerminals: number
   private scrollbackMaxChars: number
   private maxPendingSnapshotChars: number
+  agentshStatus: AgentshStatus | null = null
   // Legacy transport batching path. Broker cutover destination:
   // - outputBuffers/flush timers/mobile batching -> broker client-output queue.
   private outputBuffers = new Map<WebSocket, PendingOutput>()
@@ -1050,7 +1055,7 @@ export class TerminalRegistry extends EventEmitter {
       ...(opts.envContext?.paneId ? { FRESHELL_PANE_ID: opts.envContext.paneId } : {}),
     }
 
-    const { file, args, env, cwd: procCwd, mcpCwd } = buildSpawnSpec(
+    let { file, args, env, cwd: procCwd, mcpCwd } = buildSpawnSpec(
       opts.mode,
       cwd,
       opts.shell || 'system',
@@ -1059,6 +1064,20 @@ export class TerminalRegistry extends EventEmitter {
       baseEnv,
       terminalId,
     )
+
+    // --- agentsh wrapping for coding CLIs ---
+    let agentshSessionId: string | undefined
+    if (opts.mode !== 'shell' && this.agentshStatus?.available && this.settings?.agentsh?.enabled) {
+      const wrapResult = wrapWithAgentsh(
+        { file, args, cwd: procCwd, env, mcpCwd },
+        { enabled: true, policyPath: this.settings.agentsh.policyPath },
+      )
+      if (wrapResult.wrapped) {
+        file = wrapResult.spec.file
+        args = wrapResult.spec.args
+        agentshSessionId = wrapResult.sessionId
+      }
+    }
 
     const endSpawnTimer = startPerfTimer(
       'terminal_spawn',
@@ -1107,6 +1126,7 @@ export class TerminalRegistry extends EventEmitter {
 
       buffer: new ChunkRingBuffer(this.scrollbackMaxChars),
       pty: ptyProc,
+      agentshSessionId,
       perf: perfConfig.enabled
         ? {
             outBytes: 0,
